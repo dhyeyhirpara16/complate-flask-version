@@ -1,0 +1,333 @@
+<!-- ==================== FILE: templates/create_order.html ==================== -->
+{% extends "base.html" %}
+{% block title %}Create Order{% endblock %}
+
+{% block content %}
+<h2 class="mb-4"><i class="bi bi-plus-circle"></i> Create New Order</h2>
+
+<div class="card">
+    <div class="card-body">
+        <form method="POST" id="orderForm">
+
+            <!-- CUSTOMER DETAILS -->
+            <h5 class="mb-3">Customer Details</h5>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Customer Name *</label>
+                    <input type="text" class="form-control" name="customer_name" required>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Primary Phone *</label>
+                    <input type="tel" class="form-control" name="customer_phone" required>
+                </div>
+            </div>
+
+            <!-- NEW : SECONDARY PHONE -->
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Secondary Phone (Optional)</label>
+                    <input type="tel" class="form-control" name="secondary_phone">
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Email</label>
+                    <input type="email" class="form-control" name="customer_email">
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-12 mb-3">
+                    <label class="form-label">Address</label>
+                    <input type="text" class="form-control" name="customer_address">
+                </div>
+            </div>
+
+            <!-- RENTAL DATE -->
+            <h5 class="mb-3 mt-4">Rental Period</h5>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Delivery Date *</label>
+                    <input type="date" class="form-control" name="delivery_date" required>
+                </div>
+
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Return Date *</label>
+                    <input type="date" class="form-control" name="return_date" required>
+                </div>
+            </div>
+
+            <!-- PRODUCT SECTION -->
+            <h5 class="mb-3 mt-4">Products</h5>
+
+            <!-- PRODUCT SEARCH -->
+            <div class="mb-3">
+                <label class="form-label">Search Products (Code / Name)</label>
+                <input type="text" class="form-control" id="productSearch" placeholder="Type to search products...">
+                <div id="searchResults" class="list-group mt-2" 
+                     style="display: none; max-height: 200px; overflow-y: auto;">
+                </div>
+            </div>
+
+            <div id="productsContainer"></div>
+
+            <button type="button" class="btn btn-success mb-3" id="addProductBtn">
+                <i class="bi bi-plus-circle"></i> Add Another Product
+            </button>
+
+            <!-- ACCESSORIES SECTION -->
+            <h5 class="mt-4">Accessories (Optional)</h5>
+            <div id="accessoryContainer"></div>
+
+            <button type="button" class="btn btn-info mb-3" id="addAccessoryBtn">
+                <i class="bi bi-plus"></i> Add Accessory
+            </button>
+
+            <!-- EXTRA CHARGES SECTION -->
+            <h5 class="mt-4">Extra Charges (Optional)</h5>
+            <div id="extraChargeContainer"></div>
+
+            <button type="button" class="btn btn-warning mb-3" id="addExtraChargeBtn">
+                <i class="bi bi-plus"></i> Add Extra Charge
+            </button>
+
+            <!-- PRICE SUMMARY (one-time calculation) -->
+            <div class="alert alert-info" id="priceCalculation" style="display: none;">
+                <h6>Price Summary:</h6>
+                <div id="productPrices"></div>
+                <div id="extraChargeSummary"></div>
+
+                <hr>
+                <h5 class="mb-0">
+                    Total Amount: <strong id="totalAmount">₹0</strong>
+                </h5>
+            </div>
+
+            <!-- FORM BUTTONS -->
+            <div class="text-end">
+                <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">Cancel</a>
+                <button type="submit" class="btn btn-primary">
+                    <i class="bi bi-check-circle"></i> Create Order
+                </button>
+            </div>
+
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const productsData = JSON.parse(`{{ products|tojson|safe }}`);
+
+    const productsContainer = document.getElementById('productsContainer');
+    const productSearch = document.getElementById('productSearch');
+    const searchResults = document.getElementById('searchResults');
+
+    const accessoryContainer = document.getElementById('accessoryContainer');
+    const extraChargeContainer = document.getElementById('extraChargeContainer');
+
+    const addProductBtn = document.getElementById('addProductBtn');
+    const addAccessoryBtn = document.getElementById('addAccessoryBtn');
+    const addExtraChargeBtn = document.getElementById('addExtraChargeBtn');
+
+    // -------------------------------------------------------
+    // PRODUCT SEARCH + ADD
+    // -------------------------------------------------------
+    productSearch.addEventListener('input', function () {
+        const term = this.value.toLowerCase().trim();
+        if (!term) {
+            searchResults.style.display = "none";
+            return;
+        }
+
+        const matched = productsData.filter(p =>
+            p.product_code.toLowerCase().includes(term) ||
+            p.name.toLowerCase().includes(term)
+        );
+
+        searchResults.innerHTML = "";
+        matched.forEach(p => {
+            const item = document.createElement('a');
+            item.href = "#";
+            item.className = "list-group-item list-group-item-action";
+            item.innerHTML = `<strong>${p.product_code}</strong> - ${p.name}`;
+            item.onclick = (e) => {
+                e.preventDefault();
+                addProductRow(p);
+                searchResults.style.display = "none";
+                productSearch.value = "";
+            };
+            searchResults.appendChild(item);
+        });
+
+        searchResults.style.display = matched.length ? "block" : "none";
+    });
+
+    document.addEventListener('click', (e) => {
+        if (e.target !== productSearch && !searchResults.contains(e.target)) {
+            searchResults.style.display = "none";
+        }
+    });
+
+    // -------------------------------------------------------
+    // ADD PRODUCT ROW (SIZE REMOVED)
+    // -------------------------------------------------------
+    function addProductRow(selected = null) {
+        const row = document.createElement('div');
+        row.className = "card p-3 mb-3 border";
+
+        let productOptions = `<option value="">Select product</option>`;
+        productsData.forEach(p => {
+            productOptions += `
+                <option value="${p.id}" data-code="${p.product_code}"
+                        data-name="${p.name}" data-price="${p.rental_price_daily}">
+                    ${p.product_code} - ${p.name} (₹${p.rental_price_daily})
+                </option>`;
+        });
+
+        row.innerHTML = `
+            <div class="row align-items-center">
+                <div class="col-md-8 col-12 mb-2">
+                    <label class="form-label small">Product *</label>
+                    <select class="form-select product-select" name="product_id[]" required>
+                        ${productOptions}
+                    </select>
+                </div>
+
+                <div class="col-md-3 col-6 mb-2">
+                    <label class="form-label small">Price (One-time)</label>
+                    <input type="text" class="form-control product-price" readonly>
+                </div>
+
+                <div class="col-md-1 col-6 mb-2">
+                    <button type="button" class="btn btn-danger btn-sm mt-4 remove-product">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </div>
+            </div>
+        `;
+
+        productsContainer.appendChild(row);
+
+        const select = row.querySelector('.product-select');
+        const priceField = row.querySelector('.product-price');
+
+        select.onchange = () => {
+            const opt = select.options[select.selectedIndex];
+            if (!opt.value) {
+                priceField.value = "";
+                updatePrice();
+                return;
+            }
+            priceField.value = "₹" + opt.dataset.price;
+            updatePrice();
+        };
+
+        row.querySelector('.remove-product').onclick = () => {
+            row.remove();
+            updatePrice();
+        };
+
+        if (selected) {
+            select.value = selected.id;
+            select.dispatchEvent(new Event('change'));
+        }
+    }
+
+    addProductRow();
+
+    // -------------------------------------------------------
+    // ACCESSORIES (multiple)
+    // -------------------------------------------------------
+    addAccessoryBtn.onclick = () => {
+        const row = document.createElement('div');
+        row.className = "row mb-2";
+
+        row.innerHTML = `
+            <div class="col-md-10 mb-2">
+                <input class="form-control" name="accessories[]" placeholder="Accessory name">
+            </div>
+            <div class="col-md-2 mb-2">
+                <button type="button" class="btn btn-danger w-100 remove-acc">×</button>
+            </div>
+        `;
+
+        row.querySelector('.remove-acc').onclick = () => row.remove();
+        accessoryContainer.appendChild(row);
+    };
+
+    // -------------------------------------------------------
+    // EXTRA CHARGES (multiple)
+    // -------------------------------------------------------
+    addExtraChargeBtn.onclick = () => {
+        const row = document.createElement('div');
+        row.className = "row mb-2";
+
+        row.innerHTML = `
+            <div class="col-md-5 mb-2">
+                <input class="form-control" name="extra_charge_name[]" placeholder="Charge name">
+            </div>
+
+            <div class="col-md-5 mb-2">
+                <input class="form-control extra-charge-price" name="extra_charge_price[]" 
+                       placeholder="Amount" type="number">
+            </div>
+
+            <div class="col-md-2 mb-2">
+                <button type="button" class="btn btn-danger w-100 remove-extra">×</button>
+            </div>
+        `;
+
+        row.querySelector('.remove-extra').onclick = () => {
+            row.remove();
+            updatePrice();
+        };
+
+        row.querySelector('.extra-charge-price').oninput = updatePrice;
+
+        extraChargeContainer.appendChild(row);
+    };
+
+    // -------------------------------------------------------
+    // PRICE CALCULATION (ONE-TIME)
+    // -------------------------------------------------------
+    function updatePrice() {
+        let total = 0;
+        let productHTML = "";
+        let extraHTML = "";
+
+        // products
+        document.querySelectorAll('.product-select').forEach(select => {
+            const opt = select.options[select.selectedIndex];
+            if (opt && opt.dataset.price) {
+                const price = parseFloat(opt.dataset.price);
+                total += price;
+                productHTML += `<p class="mb-1"> ${opt.dataset.code} — ₹${price}</p>`;
+            }
+        });
+
+        // extra charges
+        document.querySelectorAll('.extra-charge-price').forEach(inp => {
+            if (inp.value) {
+                const price = parseFloat(inp.value);
+                total += price;
+                extraHTML += `<p class="mb-1 text-warning">Extra: ₹${price}</p>`;
+            }
+        });
+
+        document.getElementById('productPrices').innerHTML = productHTML;
+        document.getElementById('extraChargeSummary').innerHTML = extraHTML;
+        document.getElementById('totalAmount').textContent = "₹" + total;
+
+        document.getElementById('priceCalculation').style.display =
+            total > 0 ? "block" : "none";
+    }
+
+});
+</script>
+{% endblock %}
